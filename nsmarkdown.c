@@ -50,11 +50,11 @@ Ns_ModuleInit(const char *server, const char *UNUSED(module))
     return result;
 }
 
-static Ns_ReturnCode
+static int
 AddCommands(Tcl_Interp *interp, const void *UNUSED(arg))
 {
     Tcl_CreateObjCommand(interp, "ns_markdown", MarkdownObjCmd, NULL, NULL);
-    return NS_OK;
+    return TCL_OK;
 }
 
 static void
