@@ -1,0 +1,9 @@
+*.o
+*.so
+*.dylib
+.ns-module-info.h
+
+.md4c-info.h
+.md4c-info.h.tmp
+
+tests/.test/

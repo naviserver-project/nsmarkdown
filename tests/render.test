@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package require tcltest 2.2
+namespace import ::tcltest::*
+
+set previousStrict [ns_adp_ctl stricterror true]
+test markdown-emphasis {emphasis} -body {
+    ns_markdown {**bold**}
+} -result "<p><strong>bold</strong></p>\n"
+
+test markdown-unicode {unicode} -body {
+    ns_markdown {Grüße 🌍}
+} -result "<p>Grüße 🌍</p>\n"
+
+test markdown-html-default {html default} -body {
+    ns_markdown {<b>bold</b>}
+} -result "<p>&lt;b&gt;bold&lt;/b&gt;</p>\n"
+
+test markdown-html-enabled {html enabled} -body {
+    ns_markdown -allowhtml true {<b>bold</b>}
+} -result "<p><b>bold</b></p>\n"
+
+test markdown-literal-adp {literal adp} -body {
+    ns_markdown {<% error BOOM %>}
+} -result "<p>&lt;% error BOOM %&gt;</p>\n"
+
+test markdown-fence {fence} -body {
+    ns_markdown "```tcl\nputs hello\n```"
+} -result "<pre><code class=\"language-tcl\">puts hello\n</code></pre>\n"
+
+test markdown-strike {strike} -body {
+    ns_markdown {~~gone~~}
+} -result "<p><del>gone</del></p>\n"
+
+test markdown-commonmark {commonmark} -body {
+    ns_markdown -dialect commonmark {~~gone~~}
+} -result "<p>~~gone~~</p>\n"
+
+test markdown-bad-option {bad option} -body {
+    catch {ns_markdown -dialect invalid text}
+} -result 1
+
+test markdown-bad-boolean {bad boolean} -body {
+    catch {ns_markdown -allowhtml invalid text}
+} -result 1
+
+test markdown-missing-body {missing body} -body {
+    catch {ns_markdown}
+} -result 1
+
+set dir [makeDirectory markdown-render]
+set f [open $dir/snippet.md w]; puts -nonewline $f {**included**}; close $f
+test markdown-include {include} -body {
+    ns_adp_parse -cwd $dir {<% ns_markdown_include snippet.md %>}
+} -result "<p><strong>included</strong></p>\n"
+
+set f [open $dir/snippet.md w]; puts -nonewline $f {changed}; close $f
+test markdown-fresh-include {fresh include} -body {
+    ns_adp_parse -cwd $dir {<% ns_markdown_include snippet.md %>}
+} -result "<p>changed</p>\n"
+
+test markdown-missing-include {missing include} -setup {
+    set previousErrorSeverity [ns_logctl severity Error]
+    ns_logctl severity Error off
+} -body {
+    catch {ns_adp_parse -cwd $dir {<% ns_markdown_include absent.md %>}}
+} -cleanup {
+    ns_logctl severity Error $previousErrorSeverity
+} -result 1
+
+test markdown-unknown-option {unknown option} -body {
+    catch {ns_markdown -unknown yes text}
+} -result 1
+
+test markdown-missing-body-after-option {missing body after option} -body {
+    catch {ns_markdown -allowhtml true}
+} -result 1
+
+test markdown-missing-body-after-dialect {missing body after dialect} -body {
+    catch {ns_markdown -dialect gfm}
+} -result 1
+
+test markdown-extra-body {extra body} -body {
+    catch {ns_markdown one two}
+} -result 1
+
+test markdown-option-order {option order} -body {
+    ns_markdown -allowhtml true -dialect commonmark {<b>x</b>}
+} -result "<p><b>x</b></p>\n"
+
+test markdown-end-options {end options} -body {
+    ns_markdown -- {-allowhtml}
+} -result "<p>-allowhtml</p>\n"
+
+test markdown-softbreak-default {softbreak default} -body {
+    ns_markdown "first\nsecond"
+} -result "<p>first\nsecond</p>\n"
+
+test markdown-hardbreak-enabled {hardbreak enabled} -body {
+    ns_markdown -hardbreaks true "first\nsecond"
+} -result "<p>first<br>\nsecond</p>\n"
+
+test markdown-hardbreak-disabled {hardbreak disabled} -body {
+    ns_markdown -hardbreaks false "first\nsecond"
+} -result "<p>first\nsecond</p>\n"
+
+test markdown-hardbreak-commonmark {hardbreak commonmark} -body {
+    ns_markdown -hardbreaks true -dialect commonmark "first\nsecond"
+} -result "<p>first<br>\nsecond</p>\n"
+
+test markdown-hardbreak-paragraph {hardbreak paragraph} -body {
+    ns_markdown -hardbreaks true "first\n\nsecond"
+} -result "<p>first</p>\n<p>second</p>\n"
+
+test markdown-hardbreak-code {hardbreak code} -body {
+    ns_markdown -hardbreaks true "```tcl\none\ntwo\n```"
+} -result "<pre><code class=\"language-tcl\">one\ntwo\n</code></pre>\n"
+
+test markdown-html-disabled {html disabled} -body {
+    ns_markdown -allowhtml false {<strong>xxx</strong>}
+} -result "<p>&lt;strong&gt;xxx&lt;/strong&gt;</p>\n"
+
+test markdown-hardbreak-with-html {hardbreak with html} -body {
+    ns_markdown -allowhtml true -hardbreaks true "<strong>xxx</strong>\nyyy"
+} -result "<p><strong>xxx</strong><br>\nyyy</p>\n"
+
+test markdown-invalid-hardbreak {invalid hardbreak} -body {
+    catch {ns_markdown -hardbreaks invalid text}
+} -result 1
+
+test markdown-old-option-removed {old option removed} -body {
+    catch {ns_markdown -rawhtml true text}
+} -result 1
+
+set f [open $dir/snippet.md w]; puts -nonewline $f "<b>one</b>\ntwo"; close $f
+test markdown-include-options {include options} -body {
+    ns_adp_parse -cwd $dir {<% ns_markdown_include snippet.md -allowhtml true -hardbreaks true %>}
+} -result "<p><b>one</b><br>\ntwo</p>\n"
+
+set document [ns_adp_parse -file [nsv_get nsmarkdown documentation_template] sample.md {<p>example</p>} /doc/naviserver/man-5.0.css]
+test markdown-documentation-title {documentation title} -body {
+    string match {*<title>sample.md - NaviServer</title>*} $document
+} -result 1
+
+test markdown-documentation-stylesheet {documentation stylesheet} -body {
+    string match {*href="/doc/naviserver/man-5.0.css"*} $document
+} -result 1
+
+
+ns_adp_ctl stricterror $previousStrict
+removeDirectory $dir
+cleanupTests

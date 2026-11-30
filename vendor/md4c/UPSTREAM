@@ -1,0 +1,7 @@
+Project: MD4C
+URL: https://github.com/mity/md4c
+Release: v0.6.0
+Commit: 7fc1815a5eeba2af7d6120a76202bf59f3b6e6e4
+License: MIT (LICENSE.md)
+Files: src/{md4c.c,md4c.h,md4c-html.c,md4c-html.h,entity.c,entity.h}
+Local modifications: none

@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package require tcltest 2.2
+namespace import ::tcltest::*
+namespace eval ::nsmarkdown::test {}
+
+proc ::nsmarkdown::test::request {path {method GET}} {
+    set port [ns_config ns/server/test/module/nssock port]
+    set response [ns_http run -timeout 5s -method $method http://127.0.0.1:$port$path]
+    set headers [dict get $response headers]
+    try {
+        dict set response contentType [ns_set iget $headers content-type]
+        dict set response contentLength [ns_set iget $headers content-length]
+    } finally {
+        ns_set free $headers
+    }
+    if {![dict exists $response body]} {dict set response body ""}
+    return $response
+}
+
+foreach {name path} {page /index.md snippet /snippet.adp} {
+    test markdown-http-$name {Markdown markup is rendered through HTTP} -body {
+        set response [::nsmarkdown::test::request $path]
+        set body [dict get $response body]
+        list [dict get $response status] \
+            [string match {text/html*} [dict get $response contentType]] \
+            [string match {*<strong>on the server</strong>*} $body] \
+            [string match {*class="language-tcl"*} $body] \
+            [string match {*<table>*} $body] \
+            [string match {*class="task-list-item"*} $body]
+    } -result {200 1 1 1 1 1}
+
+    test markdown-http-$name-head {HEAD returns headers without a body} -body {
+        set response [::nsmarkdown::test::request $path HEAD]
+        list [dict get $response status] [dict get $response body]
+    } -result {200 {}}
+}
+
+test markdown-http-head-length {Markdown HEAD length matches GET} -body {
+    set get [::nsmarkdown::test::request /index.md]
+    set head [::nsmarkdown::test::request /index.md HEAD]
+    expr {[dict get $head contentLength]
+          == [string length [encoding convertto utf-8 [dict get $get body]]]}
+} -result 1
+
+test markdown-http-missing {Missing Markdown page returns 404} -body {
+    dict get [::nsmarkdown::test::request /missing.md] status
+} -result 404
+
+test markdown-http-documentation {Documentation uses the shared layout and stylesheet} -body {
+    set response [::nsmarkdown::test::request /doc/markdown/index.md]
+    set body [dict get $response body]
+    list [dict get $response status] \
+        [string match {*href="/doc/naviserver/man-5.0.css"*} $body] \
+        [string match {*class="man-header"*} $body] \
+        [string match {*<title>index.md - NaviServer</title>*} $body] \
+        [string match {*<h1 class="man-title">index.md</h1>*} $body] \
+        [string match {*class="doctools ns-markdown"*} $body] \
+        [string match {*<strong>on the server</strong>*} $body]
+} -result {200 1 1 1 1 1 1}
+
+foreach {name path} {
+    non-markdown /doc/markdown/snippet.adp
+    missing /doc/markdown/missing.md
+    traversal /doc/markdown/../README.md
+    encoded-traversal /doc/markdown/%2e%2e/README.md
+    hidden /doc/markdown/.hidden.md
+} {
+    test markdown-http-reject-$name {Invalid documentation paths are rejected} -body {
+        expr {[dict get [::nsmarkdown::test::request $path] status] in {400 404}}
+    } -result 1
+}
+
+rename ::nsmarkdown::test::request {}
+cleanupTests
