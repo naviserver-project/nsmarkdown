@@ -20,17 +20,26 @@ proc ::nsmarkdown::read {path} {
     }
 }
 
-# Like ns_adp_include, relative paths are relative to the current ADP file.
-# Markdown is data: neither ADP nor Tcl substitutions are evaluated.
-proc ns_markdown_include {path args} {
+# ns_markdown_parse resolves relative files against the active ADP directory,
+# or the process working directory when called outside ADP.
+proc ::nsmarkdown::read_file {path} {
     if {[file pathtype $path] eq "relative"} {
         set directory [ns_adp_dir]
-        if {$directory eq ""} {
-            error "relative Markdown include requires an ADP directory"
+        if {$directory ne ""} {
+            set path [file join $directory $path]
         }
-        set path [file join $directory $path]
     }
-    ns_adp_append [ns_markdown {*}$args -- [::nsmarkdown::read $path]]
+    return [::nsmarkdown::read $path]
+}
+
+# Like ns_adp_include, relative paths require an active ADP directory.
+# Evaluate the native command in the caller's frame for -metadata variables.
+proc ns_markdown_include {path args} {
+    if {[file pathtype $path] eq "relative" && [ns_adp_dir] eq ""} {
+        error "relative Markdown include requires an ADP directory"
+    }
+    set source [::nsmarkdown::read_file $path]
+    ns_adp_append [uplevel 1 [list ns_markdown {*}$args -- $source]]
 }
 
 # Register explicitly; loading the module never changes existing URL mappings.

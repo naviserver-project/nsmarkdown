@@ -55,6 +55,9 @@ Returns an HTML fragment. Options:
 * `-hardbreaks boolean`: default false. When true, ordinary newlines inside
   a paragraph render as `<br>` rather than soft breaks. Applies to both
   dialects; paragraph boundaries and code blocks retain their normal behavior.
+* `-metadata varName`: write code-block metadata to a variable in the caller's
+  scope (including array elements or namespace-qualified names). The HTML
+  return value is unchanged.
 * `--`: ends options; recommended before arbitrary text.
 
 The GFM setting is a selected set of MD4C extensions, not a promise of identical
@@ -83,6 +86,95 @@ include error. Files are read and rendered on every request, so edits take
 effect immediately; this preview does not yet cache rendered documents.
 `ns_adp_include` itself is not replaced or modified.
 
+## Code-block metadata and pre-rendering
+
+```tcl
+set html [ns_markdown -metadata metadata -- $text]
+set languages [dict get $metadata languages]
+set blocks [dict get $metadata codeblocks]
+```
+
+The metadata dictionary always has two keys:
+
+* `languages`: unique nonempty language labels, in first-appearance order.
+  Labels are case-sensitive and retain their original case.
+* `codeblocks`: one dictionary per code block, in document order, with
+  `language` and `info` keys. `info` is the complete MD4C info attribute,
+  for example `highcharts title="Sales"`. Unlabelled fences and indented code
+  blocks have empty language/info values. Inline code and raw HTML code
+  elements are not included.
+
+For example, fences labelled `tcl`, `highcharts`, and `tcl` produce:
+
+```tcl
+languages {tcl highcharts}
+codeblocks {{language tcl info tcl}
+            {language highcharts info {highcharts title="Sales"}}
+            {language tcl info tcl}}
+```
+
+Info attributes are returned as text, not evaluated or interpreted as Tcl,
+HTML, JSON, or asset URLs. Entity spelling such as `&quot;` remains in metadata.
+Each call replaces the destination dictionary, including when there are no
+code blocks. Metadata assignment errors are propagated as Tcl errors.
+There is no implicit page-global accumulation; collect the dictionaries from
+individual snippets when a page needs combined metadata.
+
+Metadata collection uses an additional MD4C parser pass only when requested.
+The bundled upstream sources and normal HTML rendering are unchanged.
+
+Use `ns_markdown_parse` to render a UTF-8 file **without appending output**:
+
+```tcl
+set body [ns_markdown_parse -file report.md -metadata metadata]
+```
+
+`-file filename` is required. The command accepts the same renderer options as
+`ns_markdown`, before or after `-file`. Relative files resolve against the active
+ADP directory, or the process working directory outside ADP; absolute paths
+also work. Contents are never evaluated as ADP or Tcl. Missing files raise an
+error without overwriting the metadata destination.
+
+In an ADP page, pre-render before emitting the head:
+
+```html
+<%
+set body [ns_markdown_parse -file report.md -metadata metadata]
+set languages [dict get $metadata languages]
+# Map these labels to application-approved highlighter/chart assets here.
+%>
+<!doctype html>
+<html>
+<head>
+  <title>Report</title>
+  <!-- Emit the selected stylesheets and scripts here, once per page. -->
+</head>
+<body>
+  <% ns_adp_append $body %>
+</body>
+</html>
+```
+
+For an include, the metadata variable also belongs to the calling ADP frame:
+
+```tcl
+ns_markdown_include report.md -metadata metadata
+set languages [dict get $metadata languages]
+```
+
+Includes append immediately, so pre-render with `ns_markdown_parse` when asset
+choices must be known before the page head. To combine several files, append
+returned bodies and merge their `languages` lists (or build a dictionary of
+required capabilities) before emitting the head.
+
+The application owns the mapping from labels to assets: `tcl` or `json` can
+request a syntax highlighter; a distinct `highcharts` label can request a JSON
+chart initializer. A plain `json` block remains displayed code unless the
+application explicitly configures otherwise. Do not treat labels or info strings
+as executable commands or arbitrary script URLs. Chart initializers can read
+code-element text with `JSON.parse`; Markdown itself does not execute it.
+See `examples/metadata.adp` for a working pre-rendering example.
+
 ## Themes and syntax highlighting
 
 The page handler uses `::nsmarkdown::document $content` to wrap the fragment
@@ -101,6 +193,47 @@ highlighter. Load its assets once in the surrounding page, not per snippet.
 The same conventions allow sharing styles and highlighting assets with the
 OpenACS Markdown editor, although parser edge cases can differ.
 
+## Browser-processing examples
+
+[View Markdown source and rendered examples](doc/examples.md) directly on GitHub,
+including syntax-highlighted code and a Highcharts chart preview.
+
+Two complete examples pre-render Markdown with metadata and select assets in
+the page head from a fixed list:
+
+* `examples/highlighting.adp` renders `highlighting.md` with Tcl, SQL and JSON
+  fences. It loads highlight.js 11.12.0 and its Tcl grammar only when requested
+  by metadata, and supplies light/dark highlight themes.
+* `examples/highcharts.adp` renders `highcharts.md`. Its `highcharts` fence
+  contains a JSON chart configuration, processed with Highcharts 13.1.1. The
+  original JSON remains available in a details element after chart creation;
+  errors leave the original code visible. A `json` label never selects a chart.
+
+Both use the small shared `code-processors.js` initializer. Deferred scripts
+preserve library/initializer order and run after the document is parsed. The
+examples make no changes to the core renderer or default page handlers.
+
+To browse them directly, run from the module directory after `make`:
+
+```sh
+/usr/local/ns/bin/nsd -f -t tests/config.tcl
+```
+
+Open <http://127.0.0.1:18086/highlighting.adp> or
+<http://127.0.0.1:18086/highcharts.adp>, and stop the server after viewing.
+Alternatively, copy the example files together into an ADP-enabled page
+directory on a server with the updated module installed.
+
+The automated HTTP tests inspect asset selection without downloading these libraries.
+The examples load pinned third-party assets from cdnjs/jsDelivr. Internet access
+is required for highlighting and chart rendering; the Markdown source content
+is still readable without them. Replace those URLs with locally hosted assets
+if desired. Library licenses are separate from this module's MPL 2.0 license;
+Highcharts use is subject to its own licensing terms. See the
+[highlight.js documentation](https://highlightjs.org/#usage),
+[Highcharts installation guide](https://www.highcharts.com/docs/getting-started/installation)
+and [Highcharts licensing](https://www.highcharts.com/license).
+
 ## Tests
 
 From the module directory:
@@ -114,7 +247,9 @@ make test TESTPORT=18087
 
 The standard `tcltest` suite runs inside NaviServer. `render.test` checks
 Unicode, dialects, code fences, embedded HTML, hard breaks, argument handling,
-ADP snippets and documentation templates. `http.test` uses `ns_http` to check
+ADP snippets and documentation templates. `metadata.test` checks code-block
+metadata, caller scope, file pre-rendering and include forwarding.
+`http.test` uses `ns_http` to check
 GET/HEAD delivery, styling, missing pages and rejected documentation paths.
 No Python or separate manually started server is required.
 

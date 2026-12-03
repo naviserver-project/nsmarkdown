@@ -74,5 +74,39 @@ foreach {name path} {
     } -result 1
 }
 
+test markdown-http-metadata-head {metadata is available before the page head over HTTP} -body {
+    set response [::nsmarkdown::test::request /metadata.adp]
+    set body [dict get $response body]
+    list [dict get $response status] \
+        [string match {*name="markdown-languages" content="tcl"*} $body] \
+        [expr {[string first {</head>} $body] < [string first {<h1>} $body]}]
+} -result {200 1 1}
+
+test markdown-http-include-metadata {metadata from includes reaches the HTTP ADP caller} -body {
+    set response [::nsmarkdown::test::request /metadata-include]
+    list [dict get $response status] [string match {*<aside>tcl</aside>} [dict get $response body]]
+} -result {200 1}
+
+test markdown-http-highlight-example {metadata selects highlighting assets in the head} -body {
+    set response [::nsmarkdown::test::request /highlighting.adp]
+    set body [dict get $response body]
+    set script [string first {highlight.min.js} $body]
+    list [dict get $response status] \
+        [expr {$script >= 0 && $script < [string first {</head>} $body]}] \
+        [string match {*languages/tcl.min.js*} $body] \
+        [string match {*class="language-json"*} $body] \
+        [expr {[string first {highcharts.js} $body] == -1}]
+} -result {200 1 1 1 1}
+
+test markdown-http-chart-example {chart metadata selects Highcharts without a syntax highlighter} -body {
+    set response [::nsmarkdown::test::request /highcharts.adp]
+    set body [dict get $response body]
+    set script [string first {highcharts@13.1.1/highcharts.js} $body]
+    list [dict get $response status] \
+        [expr {$script >= 0 && $script < [string first {</head>} $body]}] \
+        [string match {*class="language-highcharts"*} $body] \
+        [expr {[string first {highlight.min.js} $body] == -1}]
+} -result {200 1 1 1}
+
 rename ::nsmarkdown::test::request {}
 cleanupTests

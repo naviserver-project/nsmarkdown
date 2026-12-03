@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package require tcltest 2.2
+namespace import ::tcltest::*
+namespace eval ::nsmarkdown::test {}
+set dir [makeDirectory {markdown metadata}]
+set source {```tcl title="Example"
+puts hello
+```
+
+~~~highcharts
+{"series": []}
+~~~
+
+```tcl
+puts again
+```}
+set channel [open [file join $dir report.md] w]
+fconfigure $channel -encoding utf-8
+puts -nonewline $channel $source
+close $channel
+
+test metadata-empty {metadata keys exist without code blocks} -body {
+    ns_markdown -metadata data {ordinary **text**}
+    list [dict get $data languages] [dict get $data codeblocks]
+} -result {{} {}}
+
+test metadata-blocks {language labels are unique and records preserve source order} -body {
+    ns_markdown -metadata data $source
+    list [dict get $data languages] [dict get $data codeblocks]
+} -result {{tcl highcharts} {{language tcl info {tcl title="Example"}} {language highcharts info highcharts} {language tcl info tcl}}}
+
+test metadata-html-unchanged {collecting metadata does not alter HTML} -body {
+    expr {[ns_markdown -metadata data $source] eq [ns_markdown $source]}
+} -result 1
+
+test metadata-indented {unlabelled and indented code blocks have empty attributes} -body {
+    ns_markdown -metadata data "```\nfirst\n```\n\n    indented\n"
+    list [dict get $data languages] [dict get $data codeblocks]
+} -result {{} {{language {} info {}} {language {} info {}}}}
+
+test metadata-inline {inline code does not become a code-block record} -body {
+    ns_markdown -metadata data {inline `json` and ```tcl```}
+    dict get $data codeblocks
+} -result {}
+
+test metadata-nested-fence {fences inside a code block remain literal data} -body {
+    ns_markdown -metadata data "````tcl\n```json\n{}\n```\n````"
+    dict get $data languages
+} -result tcl
+
+test metadata-quote {code blocks in blockquotes are reported} -body {
+    ns_markdown -metadata data "> ```sql\n> select 1;\n> ```"
+    dict get $data languages
+} -result sql
+
+test metadata-unclosed {an unclosed fence extends to end of document} -body {
+    ns_markdown -metadata data "```json\n{}"
+    dict get $data languages
+} -result json
+
+test metadata-unicode {UTF-8 info strings survive both conversions} -body {
+    ns_markdown -metadata data "```tcl Grüße 🌍\nputs hello\n```"
+    dict get [lindex [dict get $data codeblocks] 0] info
+} -result {tcl Grüße 🌍}
+
+test metadata-entities {info text is not HTML escaped or interpreted} -body {
+    ns_markdown -metadata data {```json title=&quot;Example&quot;
+{}
+```}
+    dict get [lindex [dict get $data codeblocks] 0] info
+} -result {json title=&quot;Example&quot;}
+
+test metadata-bom {metadata and rendering both skip the UTF-8 BOM} -body {
+    ns_markdown -metadata data "\ufeff```tcl\nputs hello\n```"
+    dict get $data languages
+} -result tcl
+
+test metadata-case {language case is preserved} -body {
+    ns_markdown -metadata data "```JSON\n{}\n```"
+    dict get $data languages
+} -result JSON
+
+test metadata-html-flags {metadata respects the raw-HTML parser setting} -body {
+    set text "<pre>\n```tcl\nx\n```\n</pre>"
+    ns_markdown -allowhtml true -metadata data $text
+    dict get $data languages
+} -result {}
+
+test metadata-commonmark {metadata works with CommonMark and hard breaks} -body {
+    set html [ns_markdown -hardbreaks true -dialect commonmark -metadata data $source]
+    list [dict get $data languages] [expr {$html eq [ns_markdown -hardbreaks true -dialect commonmark $source]}]
+} -result {{tcl highcharts} 1}
+
+test metadata-local-scope {metadata is written in the caller's local frame} -setup {
+    proc ::nsmarkdown::test::local {} {
+        ns_markdown -metadata local "```sql\nselect 1\n```"
+        return [dict get $local languages]
+    }
+} -body {
+    ::nsmarkdown::test::local
+} -cleanup {
+    rename ::nsmarkdown::test::local {}
+} -result sql
+
+test metadata-array {array element destinations work} -body {
+    ns_markdown -metadata record(meta) $source
+    dict get $record(meta) languages
+} -cleanup {
+    unset record
+} -result {tcl highcharts}
+
+test metadata-qualified {namespace-qualified destinations work} -body {
+    ns_markdown -metadata ::nsmarkdown::test::meta $source
+    dict get $::nsmarkdown::test::meta languages
+} -cleanup {
+    unset ::nsmarkdown::test::meta
+} -result {tcl highcharts}
+
+test metadata-replaced {each rendering replaces rather than accumulates metadata} -body {
+    ns_markdown -metadata data $source
+    ns_markdown -metadata data {no code}
+    dict get $data languages
+} -result {}
+
+test metadata-assignment-error {a metadata variable error is propagated} -setup {
+    set scalar value
+} -body {
+    catch {ns_markdown -metadata scalar(element) $source}
+} -cleanup {
+    unset scalar
+} -result 1
+
+test metadata-write-trace {a rejected metadata assignment remains an error} -setup {
+    proc ::nsmarkdown::test::reject {args} {error {metadata rejected}}
+    trace add variable traced write ::nsmarkdown::test::reject
+} -body {
+    set code [catch {ns_markdown -metadata traced $source} message]
+    list $code [string match {*metadata rejected*} $message]
+} -cleanup {
+    trace remove variable traced write ::nsmarkdown::test::reject
+    unset -nocomplain traced
+    rename ::nsmarkdown::test::reject {}
+} -result {1 1}
+
+test parse-absolute {parse returns a file's HTML and metadata without ADP output} -body {
+    set html [ns_markdown_parse -file [file join $dir report.md] -metadata data]
+    list [expr {$html eq [ns_markdown $source]}] [dict get $data languages]
+} -result {1 {tcl highcharts}}
+
+test parse-option-order {file and renderer options use the native argument parser} -body {
+    set html [ns_markdown_parse -metadata data -dialect commonmark -file [file join $dir report.md] -hardbreaks true]
+    list [expr {$html eq [ns_markdown -dialect commonmark -hardbreaks true $source]}] [dict get $data languages]
+} -result {1 {tcl highcharts}}
+
+test parse-local-scope {parse metadata belongs to the calling procedure} -setup {
+    proc ::nsmarkdown::test::local {path} {
+        ns_markdown_parse -file $path -metadata local
+        return [dict get $local languages]
+    }
+} -body {
+    ::nsmarkdown::test::local [file join $dir report.md]
+} -cleanup {
+    rename ::nsmarkdown::test::local {}
+} -result {tcl highcharts}
+
+test parse-cwd {relative files outside ADP use the working directory} -setup {
+    set previousDirectory [pwd]
+    cd $dir
+} -body {
+    ns_markdown_parse -file report.md -metadata data
+    dict get $data languages
+} -cleanup {
+    cd $previousDirectory
+} -result {tcl highcharts}
+
+test parse-before-head {ADP can inspect metadata before emitting the head} -body {
+    set html [ns_adp_parse -cwd $dir {<%
+        set body [ns_markdown_parse -metadata meta -file report.md]
+        ns_adp_append "<head>[dict get $meta languages]</head><body>$body</body>"
+    %>}]
+    expr {[string first {<head>tcl highcharts</head><body>} $html] == 0}
+} -result 1
+
+test include-metadata {include exposes metadata in the ADP caller's frame} -body {
+    set html [ns_adp_parse -cwd $dir {<%
+        ns_markdown_include report.md -metadata meta
+        ns_adp_append "<aside>[dict get $meta languages]</aside>"
+    %>}]
+    string match {*<aside>tcl highcharts</aside>} $html
+} -result 1
+
+test include-absolute-metadata {include works with absolute file paths} -body {
+    set html [ns_adp_parse -cwd $dir {<%
+        ns_markdown_include [file join [ns_adp_dir] report.md] -metadata meta
+        ns_adp_append [dict get $meta languages]
+    %>}]
+    string match {*tcl highcharts} $html
+} -result 1
+
+test include-file-option {include does not allow overriding its filename as an option} -body {
+    catch {ns_adp_parse -cwd $dir {<% ns_markdown_include report.md -file other.md %>}}
+} -setup {
+    set previousErrorSeverity [ns_logctl severity Error]
+    ns_logctl severity Error off
+} -cleanup {
+    ns_logctl severity Error $previousErrorSeverity
+} -result 1
+
+test parse-literal-adp {file contents are never evaluated as ADP} -setup {
+    set channel [open [file join $dir literal.md] w]
+    puts -nonewline $channel {<% error BOOM %>}
+    close $channel
+} -body {
+    ns_markdown_parse -file [file join $dir literal.md] -metadata data
+} -result "<p>&lt;% error BOOM %&gt;</p>\n"
+
+test parse-missing {missing files do not overwrite existing metadata} -body {
+    set data original
+    list [catch {ns_markdown_parse -file [file join $dir absent.md] -metadata data}] $data
+} -result {1 original}
+
+test parse-required-file {file option is required} -body {
+    ns_markdown_parse -metadata data
+} -returnCodes error -result {missing required option -file}
+
+test parse-unknown-option {unknown parse options are rejected} -body {
+    catch {ns_markdown_parse -file [file join $dir report.md] -unknown true}
+} -result 1
+
+test metadata-html-literal {HTML resembling code is not reported as a Markdown fence} -body {
+    ns_markdown -allowhtml true -metadata data {<pre><code class="language-json">{}</code></pre>}
+    dict get $data codeblocks
+} -result {}
+
+removeDirectory $dir
+cleanupTests

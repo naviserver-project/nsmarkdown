@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+:root { color-scheme: light dark; }
+body {
+    max-width: 64rem;
+    margin: 0 auto;
+    padding: 1.5rem;
+    font: 1rem/1.6 system-ui, sans-serif;
+    color: CanvasText;
+    background: Canvas;
+}
+nav { margin-bottom: 2rem; }
+pre { overflow-x: auto; padding: 1rem; border: 1px solid GrayText; border-radius: .25rem; }
+code { font-family: ui-monospace, monospace; }
+.markdown-chart { margin: 1.5rem 0; }
+.markdown-chart > div { min-height: 24rem; }
+summary { cursor: pointer; }
+.code-processing-error { padding: .5rem; border-inline-start: .25rem solid #b33; }
