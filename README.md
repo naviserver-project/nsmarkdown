@@ -12,7 +12,7 @@ make install NAVISERVER=/usr/local/ns
 ```
 
 Uses NaviServer's standard `Makefile.module`; installs `nsmarkdown.so` in
-`bin` and `markdown-procs.tcl` in `modules/tcl/nsmarkdown` (or the corresponding
+`bin` and `markdown-procs.tcl` plus `markdown-document.adp` in `tcl/nsmarkdown` (or the corresponding
 paths configured in your NaviServer build). Tested with NaviServer 5.2.0a,
 Tcl 8.6, macOS arm64. Other platforms still need build verification.
 
@@ -202,10 +202,10 @@ Two complete examples pre-render Markdown with metadata and select assets in
 the page head from a fixed list:
 
 * `examples/highlighting.adp` renders `highlighting.md` with Tcl, SQL and JSON
-  fences. It loads highlight.js 11.12.0 and its Tcl grammar only when requested
+  fences. It loads highlight.js and its Tcl grammar only when requested
   by metadata, and supplies light/dark highlight themes.
 * `examples/highcharts.adp` renders `highcharts.md`. Its `highcharts` fence
-  contains a JSON chart configuration, processed with Highcharts 13.1.1. The
+  contains a JSON chart configuration, processed with Highcharts. The
   original JSON remains available in a details element after chart creation;
   errors leave the original code visible. A `json` label never selects a chart.
 
@@ -213,19 +213,19 @@ Both use the small shared `code-processors.js` initializer. Deferred scripts
 preserve library/initializer order and run after the document is parsed. The
 examples make no changes to the core renderer or default page handlers.
 
-To browse them directly, run from the module directory after `make`:
+The [complete examples page](doc/examples.md) shows all Markdown, ADP,
+JavaScript and CSS source, including the unversioned library imports, together
+with screenshots of the rendered results. It can be read directly on GitHub
+without a local test server.
 
-```sh
-/usr/local/ns/bin/nsd -f -t tests/config.tcl
-```
-
-Open <http://127.0.0.1:18086/highlighting.adp> or
-<http://127.0.0.1:18086/highcharts.adp>, and stop the server after viewing.
-Alternatively, copy the example files together into an ADP-enabled page
-directory on a server with the updated module installed.
+To run the interactive versions, keep each ADP page and its Markdown input
+together with `code-processors.js` and `code-examples.css` in an ADP-enabled
+page directory on a server with the updated module installed. Use that server's
+own URL to open the ADP page. Repository links show the source files; they are
+not links to a publicly hosted running demo.
 
 The automated HTTP tests inspect asset selection without downloading these libraries.
-The examples load pinned third-party assets from cdnjs/jsDelivr. Internet access
+The examples load current upstream releases through unversioned jsDelivr URLs. Internet access
 is required for highlighting and chart rendering; the Markdown source content
 is still readable without them. Replace those URLs with locally hosted assets
 if desired. Library licenses are separate from this module's MPL 2.0 license;
@@ -260,12 +260,6 @@ the server down after testing and reports a nonzero exit status on failure.
 The missing-include test temporarily disables Error severity and restores its
 previous setting in test cleanup.
 
-## License
-
-The module code is licensed under MPL 2.0, following NaviServer; see `LICENSE`.
-The bundled, unmodified MD4C sources retain their upstream MIT license and
-copyright notices in `vendor/md4c`.
-
 ## Upstream maintenance
 
 `vendor/md4c` contains unmodified upstream source and its MIT license.
@@ -286,19 +280,50 @@ derived at build time from `vendor/md4c/UPSTREAM`, including after a refresh.
 
 ## Browsing NaviServer documentation
 
-The basic NaviServer configuration (`conf/nsd-config.d`) always installs
-`README.md` and `NEWS.md` in `pages/doc` and links to `/doc/README.md` and
-`/doc/NEWS.md` from the start page. Without nsmarkdown, ordinary fastpath
-serves the original files using NaviServer's existing `text/markdown` MIME
-mapping; no MIME override or fallback handler is required.
+There are two separate installation steps (paths below are relative to the
+NaviServer installation prefix, normally `/usr/local/ns`):
 
-The module-specific configuration snippet automatically loads `nsmarkdown.so`
-when it is a readable file in `[ns_info bindir]`. After installing the module
-and restarting, the same URLs render as styled HTML. No `extramodules` setting
-is required. The handler root follows `[ns_server pagedir]/doc`, including
-when a custom page directory is configured; place the documents there.
-Only `.md` and `.markdown` URLs are registered, leaving existing HTML manuals,
-stylesheets, images and other documentation assets to their normal handlers.
+* **NaviServer's `make install`** installs the **NaviServer README**, not this
+  module's README, as `pages/doc/README.md`, and its release notes as
+  `pages/doc/NEWS.md`. The default start page links to `/doc/README.md` and
+  `/doc/NEWS.md`.
+* **nsmarkdown's `make install`** installs the module binary and Tcl/ADP support,
+  plus **this module's README** as `pages/doc/nsmarkdown/README.md`. Its examples
+  documentation and screenshots are installed beneath the same directory.
+  Browse `/doc/nsmarkdown/README.md` for the module documentation and
+  `/doc/nsmarkdown/doc/examples.md` for the complete examples. Executable ADP
+  examples are not installed into the public page directory automatically.
+
+The shared `Makefile.module` rules install a module's `README.md` automatically
+under `pages/doc/<module>/README.md`. Modules can set `MODULE_DOC_FILES` to include
+additional documentation and assets (relative paths are preserved), or set it
+empty to opt out. `MODULE_DOC_DIR` overrides the destination; `DESTDIR` is
+supported for staged installations. Install the updated NaviServer build rules
+before installing nsmarkdown to obtain this documentation installation support.
+
+Optionally, install or refresh only the module documentation, without rebuilding
+or reinstalling the binary and Tcl/ADP support:
+
+```sh
+make install-module-docs NAVISERVER=/usr/local/ns
+```
+
+This target uses the same destination and file list as `make install`, which
+already includes this step.
+
+Without nsmarkdown, ordinary fastpath serves these Markdown files using
+NaviServer's existing `text/markdown` MIME mapping. The default configuration's
+module-specific snippet automatically loads a readable `nsmarkdown.so` from
+`[ns_info bindir]`. After installing the module and restarting NaviServer, the
+same URLs render as styled HTML; no `extramodules` setting is required.
+`make install` itself does not restart the server.
+
+The documentation handler follows `[ns_server pagedir]/doc`. With a custom page
+directory, install or copy the documentation there (and set `MODULE_DOC_DIR`
+accordingly for module documentation). Only `.md` and `.markdown` URLs are
+registered, leaving existing HTML manuals, stylesheets and images to their
+normal handlers. The OpenACS configuration also auto-loads the module when
+available, but retains OpenACS's own documentation routing.
 
 Other configurations can register the mount in a server startup file:
 
@@ -314,3 +339,10 @@ as data, so embedded ADP is never executed. Relative Markdown links retain the
 mount prefix. The Markdown handler provides no directory listing or general asset serving: only
 `.md` and `.markdown` files are served; dot paths, traversal and symbolic links
 are rejected. Images and other assets under the page directory remain available through fastpath.
+
+
+## License
+
+The module code is licensed under MPL 2.0, following NaviServer; see `LICENSE`.
+The bundled, unmodified MD4C sources retain their upstream MIT license and
+copyright notices in `vendor/md4c`.

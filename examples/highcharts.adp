@@ -16,8 +16,8 @@ set languages [dict get $metadata languages]
   <%
   if {"highcharts" in $languages} {
       ns_adp_append {
-        <script defer src="https://cdn.jsdelivr.net/npm/highcharts@13.1.1/highcharts.js"></script>
-        <script defer src="https://cdn.jsdelivr.net/npm/highcharts@13.1.1/modules/accessibility.js"></script>
+        <script defer src="https://cdn.jsdelivr.net/npm/highcharts/highcharts.js"></script>
+        <script defer src="https://cdn.jsdelivr.net/npm/highcharts/modules/accessibility.js"></script>
       }
   }
   %>

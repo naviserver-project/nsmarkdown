@@ -21,12 +21,12 @@ foreach language {tcl sql json} {
   <%
   if {$needHighlight} {
       ns_adp_append {
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/github.min.css">
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
-        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js"></script>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets/styles/github.min.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+        <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets/highlight.min.js"></script>
       }
       if {"tcl" in $languages} {
-          ns_adp_append {<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/languages/tcl.min.js"></script>}
+          ns_adp_append {<script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets/languages/tcl.min.js"></script>}
       }
   }
   %>

@@ -10,6 +10,8 @@ MD4C_OBJS = vendor/md4c/md4c.o vendor/md4c/md4c-html.o vendor/md4c/entity.o
 MODOBJS = nsmarkdown.o $(MD4C_OBJS)
 HDRS = vendor/md4c/md4c.h vendor/md4c/md4c-html.h vendor/md4c/entity.h
 TCL = markdown-procs.tcl markdown-document.adp
+MODULE_DOC_FILES = README.md doc/examples.md \
+    doc/images/highlighting.jpg doc/images/highcharts.jpg
 NS_MODULE_VERSION = 0.1
 include $(NAVISERVER)/include/Makefile.module
 .DEFAULT_GOAL := all

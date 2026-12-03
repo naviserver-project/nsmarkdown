@@ -101,7 +101,7 @@ test markdown-http-highlight-example {metadata selects highlighting assets in th
 test markdown-http-chart-example {chart metadata selects Highcharts without a syntax highlighter} -body {
     set response [::nsmarkdown::test::request /highcharts.adp]
     set body [dict get $response body]
-    set script [string first {highcharts@13.1.1/highcharts.js} $body]
+    set script [string first {highcharts/highcharts.js} $body]
     list [dict get $response status] \
         [expr {$script >= 0 && $script < [string first {</head>} $body]}] \
         [string match {*class="language-highcharts"*} $body] \
