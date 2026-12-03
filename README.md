@@ -13,8 +13,7 @@ make install NAVISERVER=/usr/local/ns
 
 Uses NaviServer's standard `Makefile.module`; installs `nsmarkdown.so` in
 `bin` and `markdown-procs.tcl` plus `markdown-document.adp` in `tcl/nsmarkdown` (or the corresponding
-paths configured in your NaviServer build). Tested with NaviServer 5.2.0a,
-Tcl 8.6, macOS arm64. Other platforms still need build verification.
+paths configured in your NaviServer build).
 
 Load the native module in the configuration:
 
