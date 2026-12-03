@@ -8,7 +8,7 @@ highlight.js only because it contains recognised code languages.
 ```tcl
 set html [ns_markdown -metadata metadata {Hello **NaviServer**}]
 foreach language [dict get $metadata languages] {
-    puts "Required processor: $language"
+    ns_log notice "Required processor: $language"
 }
 ```
 
